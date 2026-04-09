@@ -1,42 +1,61 @@
-name: 定时更新搜狗网络流行新词
+name: Update Rime Dict Daily
 
 on:
   schedule:
-    # 每天北京时间 08:00 (UTC 00:00) 运行
     - cron: '0 0 * * *'
-  workflow_dispatch: # 允许手动触发调试
+  workflow_dispatch:
 
 jobs:
   update-dict:
     runs-on: macos-latest
 
     steps:
-      - name: Checkout repository
+      # 1. 检出源码分支到 'main_repo' 目录
+      - name: Checkout Source Branch
         uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main_repo
 
-      - name: Download Sogou Dict
-        run: |
-          curl -L "http://pinyin.sogou.com/d/dict/download_cell.php?id=4&name=%E7%BD%91%E7%BB%9C%E6%B5%81%E8%A1%8C%E6%96%B0%E8%AF%8D&f=detail" -o xinci.scel
+      # 2. 检出词库分支到 'dicts_repo' 目录
+      - name: Checkout Dicts Branch
+        uses: actions/checkout@v4
+        with:
+          ref: dicts
+          path: dicts_repo
 
-      - name: Convert Dictionary
+      # 3. 执行转换逻辑
+      - name: Generate and Move Dictionary
         run: |
-          # 确保二进制文件有执行权限
-          chmod +x ./ImeWlConverterCmd
+          # 进入源码目录
+          cd main_repo
           
-          # 执行转换命令
+          # 下载原始文件
+          curl -L "http://pinyin.sogou.com/d/dict/download_cell.php?id=4&name=%E7%BD%91%E7%BB%9C%E6%B5%81%E8%A1%8C%E6%96%B0%E8%AF%8D&f=detail" -o xinci.scel
+          
+          # 赋予执行权限并转换
+          chmod +x ./ImeWlConverterCmd
           ./ImeWlConverterCmd -i scel -o rime_with_tone_by_ms_pinyin -O wangluoliuxing.dict.yaml xinci.scel
           ./ImeWlConverterCmd -i scel -o rime_with_tone_include_english_by_ms_pinyin -O wangluoliuxing_en.dict.yaml xinci.scel
+          
+          # 将生成的 yaml 移动到 dicts_repo 目录
+          mv wangluoliuxing.dict.yaml ../dicts_repo/
+          mv wangluoliuxing_en.dict.yaml ../dicts_repo/
 
-      - name: Commit and Push changes
+      # 4. 在 dicts 目录完成推送
+      - name: Commit and Push to Dicts Branch
         run: |
+          cd dicts_repo
+          
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           
-          # 检查是否有文件更改，避免没有更新时报错
           git add wangluoliuxing.dict.yaml wangluoliuxing_en.dict.yaml
+          
+          # 检查变化
           if git diff --staged --quiet; then
-            echo "No changes to commit"
+            echo "No changes to commit."
           else
-            git commit -m "Auto update: $(date +'%Y-%m-%d %H:%M:%S')"
-            git push
+            git commit -m "Auto update dictionaries: $(date +'%Y-%m-%d')"
+            git push origin dicts
           fi
