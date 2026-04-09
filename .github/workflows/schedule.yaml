@@ -1,4 +1,4 @@
-name: Update Rime Dict Daily
+name: 定时更新搜狗网络流行新词
 
 on:
   schedule:
