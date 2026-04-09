@@ -1,0 +1,42 @@
+name: Update Rime Dict Daily
+
+on:
+  schedule:
+    # 每天北京时间 08:00 (UTC 00:00) 运行
+    - cron: '0 0 * * *'
+  workflow_dispatch: # 允许手动触发调试
+
+jobs:
+  update-dict:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Sogou Dict
+        run: |
+          curl -L "http://pinyin.sogou.com/d/dict/download_cell.php?id=4&name=%E7%BD%91%E7%BB%9C%E6%B5%81%E8%A1%8C%E6%96%B0%E8%AF%8D&f=detail" -o xinci.scel
+
+      - name: Convert Dictionary
+        run: |
+          # 确保二进制文件有执行权限
+          chmod +x ./ImeWlConverterCmd
+          
+          # 执行转换命令
+          ./ImeWlConverterCmd -i scel -o rime_with_tone_by_ms_pinyin -O wangluoliuxing.dict.yaml xinci.scel
+          ./ImeWlConverterCmd -i scel -o rime_with_tone_include_english_by_ms_pinyin -O wangluoliuxing_en.dict.yaml xinci.scel
+
+      - name: Commit and Push changes
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          
+          # 检查是否有文件更改，避免没有更新时报错
+          git add wangluoliuxing.dict.yaml wangluoliuxing_en.dict.yaml
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "Auto update: $(date +'%Y-%m-%d %H:%M:%S')"
+            git push
+          fi
